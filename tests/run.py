@@ -26,7 +26,8 @@ def layout_checks():
     # Frozen pre-cleanup bindings; undo the explicit thumb moves, toggle swap and Enter.
     matrix = [bindings.copy() for _, _, bindings in custom]
     for (name, _, _), bindings in zip(custom, matrix):
-        assert bindings[44] == "&tog MOUSE"
+        assert bindings[61] == "&tog MOUSE"
+        bindings[44], bindings[61] = bindings[61], bindings[44]
         bindings[54], bindings[55] = bindings[55], bindings[54]
         if name == "MOUSE":
             bindings[57:60] = [bindings[59], bindings[57], bindings[58]]
@@ -39,23 +40,16 @@ def layout_checks():
     fingerprint = hashlib.sha256(json.dumps(matrix, separators=(",", ":")).encode()).hexdigest()
     assert fingerprint == "97d1adf10cb24bd32ce6d73f84cdb10808295833f9161947bd8abf2ff051859f"
     assert not (ROOT / "reference").exists()
-    native = generator.build_layers("native")
-    for (_, _, original), (_, _, alternate) in zip(custom, native):
-        assert alternate == [generator.NATIVE_BINDINGS.get(binding, binding) for binding in original]
-    for backend, filename in generator.KEYMAPS.items():
-        assert (ROOT / "config" / filename).read_text() == generator.generate(backend)
-    for backend in generator.KEYMAPS:
-        layer_tap = re.search(r'&lt\s*\{(.*?)\};', generator.generate(backend), re.S).group(1)
-        assert 'quick-tap-ms = <0>;' in layer_tap
-        assert 'tapping-term-ms = <200>;' in layer_tap
-        assert 'flavor = "hold-preferred";' in layer_tap
-    native_text = generator.generate("native")
-    assert "aefreedman,thumb-gestures" not in native_text and "&tg " not in native_text
-    assert '#include "native_thumb_gestures.dtsi"' in native_text
-    native_definitions = (ROOT / "config/native_thumb_gestures.dtsi").read_text()
-    assert all(compatible.startswith("zmk,behavior-") for compatible in
-               re.findall(r'compatible = "([^"]+)"', native_definitions))
     generated = generator.generate()
+    assert generator.KEYMAP.read_text() == generated
+    layer_tap = re.search(r'&lt\s*\{(.*?)\};', generated, re.S).group(1)
+    assert 'quick-tap-ms = <0>;' in layer_tap
+    assert 'tapping-term-ms = <200>;' in layer_tap
+    assert 'flavor = "hold-preferred";' in layer_tap
+    sensors = re.findall(r'sensor-bindings = <(.*?)>;', generated)
+    default_encoder = "&inc_dec_kp C_VOL_UP C_VOL_DN"
+    right_module = "&inc_dec_kp PG_DN PG_UP"
+    assert sensors == [f"{default_encoder} {right_module} {default_encoder} {default_encoder}"] * 9
     layers = re.findall(r'bindings = <\n(.*?)\n            >;', generated, re.S)
     assert len(layers) == 9
     for (name, _, expected_bindings), layer in zip(custom, layers):
@@ -63,21 +57,23 @@ def layout_checks():
         assert len(bindings) == 72, (name, len(bindings))
         assert bindings == expected_bindings, name
         assert bindings[:12] == ["&none"] * 12, name
-        assert bindings[44] == "&tog MOUSE", name
+        assert bindings[61] == "&tog MOUSE", name
+        assert bindings[44] == ("&ms_precision" if name == "MOUSE" else "&none"), name
         assert bindings.count("&tog MOUSE") == 1, name
         if name == "MOUSE":
             expected = {19: "&kp PG_UP", 21: "&kp PG_DN",
                         20: "&mmv MOVE_UP", 31: "&mmv MOVE_LEFT",
                         32: "&mmv MOVE_DOWN", 33: "&mmv MOVE_RIGHT",
-                        44: "&tog MOUSE", 45: "&ms_up", 59: "&ms_down",
+                        44: "&ms_precision", 45: "&ms_up", 59: "&ms_down",
                         57: "&mkp LCLK", 58: "&mkp RCLK", 60: "&ms_fast",
-                        61: "&ms_precision"}
+                        61: "&tog MOUSE"}
             assert bindings == [expected.get(index, "&none") for index in range(72)]
             assert "&trans" not in bindings
         if name in {"COLEMAK", "BASE"}:
             assert bindings[52:62] == [
                 "&none", "&kp LGUI", "&none", "&tg 0", "&none",
-                "&kp SPACE", "&lt NUM BSPC", "&lt FUNC DEL", "&none", "&none"]
+                "&kp SPACE", "&lt NUM BSPC", "&lt FUNC DEL", "&none", "&tog MOUSE"]
+            assert bindings[51] == "&tg 1"
         if name == "NUM":
             assert bindings[52] == "&kp KP_DOT" and bindings[57] == "&none"
             assert bindings[54:56] == ["&none", "&kp LSHFT"]
@@ -140,7 +136,7 @@ def visual_checks(directory, generator):
     index = (output / "index.html").read_text()
     assert index.count("<svg ") == len(layers) and "<script" not in index
     assert 'aria-label="Key categories"' in index
-    assert "Mouse toggle 44" not in index and ".highlight" not in index
+    assert ".highlight" not in index
     print(f"Visuals: {len(layers)} SVGs, 62 correct labels each, consistent action categories passed")
 
 
@@ -174,36 +170,9 @@ layer_changed: layer 8 state 0 locked 1
     print("Effective-speed verifier: accepts expected trace; rejects wrong priority/speed/stuck output")
 
 
-def native_verifier_checks():
-    spec = importlib.util.spec_from_file_location("native_verifier", ROOT / "tests/check_native_gestures.py")
-    verifier = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(verifier)
-    prefix = "<dbg> zmk: "
-    log = "\n".join([
-        "[00:00:00.000,000] " + prefix + "55 tap dance pressed",
-        "[00:00:00.200,000] " + prefix + "hid_listener_keycode_pressed: usage_page 0x07 keycode 0xE1",
-        "[00:00:00.600,000] " + prefix + "55 tap dance pressed",
-        "[00:00:01.000,000] " + prefix + "hid_listener_keycode_pressed: usage_page 0x07 keycode 0xE1",
-        *[f"[00:00:03.00{i},000] " + prefix + f"hid_listener_keycode_{state}: usage_page 0x07 keycode {code}"
-          for i, (state, code) in enumerate([
-              ("pressed", "0xE1"), ("pressed", "0xE0"), ("released", "0xE1"),
-              ("pressed", "0x04"), ("released", "0xE0"), ("released", "0x04")])],
-    ])
-    assert verifier.verify(log) == 400
-    for bad in ["", log.replace("01.000,000", "00.800,000"), log.replace("0xE0", "0xE1")]:
-        try:
-            verifier.verify(bad)
-        except AssertionError:
-            pass
-        else:
-            raise AssertionError("Native gesture verifier accepted incorrect timing/modifier expiry")
-    print("Native trace verifier: checks latency and independent sticky expiration")
-
-
 def main():
     generator = layout_checks()
     speed_verifier_checks()
-    native_verifier_checks()
     compiler = os.environ.get("CC") or shutil.which("clang") or shutil.which("gcc")
     if not compiler:
         raise SystemExit("Install Clang/GCC or set CC")

@@ -37,13 +37,13 @@ static void test_gestures(void) {
                 tg_tick(&e, last + 200);
                 uint8_t expected = 0;
                 if (kind == TG_SHIFT_SYM && count == 1) expected = TG_SHIFT;
-                if (kind == TG_ENTER_CTRL && count == 1 && hold) expected = TG_CTRL;
+                if (kind == TG_ENTER_CTRL && hold) expected = TG_CTRL;
                 if (kind == TG_CTRL_ALT && count <= 3) {
                     expected = count == 1 ? TG_CTRL : (hold && count == 2) ? TG_ALT : TG_CTRL | TG_ALT;
                 }
                 assert(mods == expected);
                 assert(symbols == (kind == TG_SHIFT_SYM && count == 2));
-                assert(enters == (kind == TG_ENTER_CTRL && count == 1 && !hold));
+                assert(enters == (kind == TG_ENTER_CTRL ? count - hold : 0));
                 if (hold) {
                     tg_release(&e, kind, last + 210);
                     assert(mods == 0 && !symbols);
@@ -55,6 +55,24 @@ static void test_gestures(void) {
         }
     }
 }
+static void test_enter_on_release(void) {
+    reset();
+    tg_press(&e, TG_ENTER_CTRL, 10);
+    assert(enters == 0 && mods == 0);
+    tg_release(&e, TG_ENTER_CTRL, 30);
+    assert(enters == 1 && tg_next_deadline(&e) == 0);
+    tg_press(&e, TG_ENTER_CTRL, 50);
+    tg_release(&e, TG_ENTER_CTRL, 70);
+    assert(enters == 2 && tg_next_deadline(&e) == 0);
+
+    tg_press(&e, TG_ENTER_CTRL, 90);
+    tg_interrupt(&e, -1, false, 110);
+    assert(enters == 2 && mods == TG_CTRL);
+    tg_release(&e, TG_ENTER_CTRL, 130);
+    tg_tick(&e, 500);
+    assert(enters == 2 && mods == 0);
+}
+
 static void test_rollover(void) {
     const int delays[] = {20, 129, 130, 199, 201};
     for (unsigned i = 0; i < sizeof(delays)/sizeof(delays[0]); i++) {
@@ -154,6 +172,7 @@ static void test_same_mod_cancellation(void) {
 }
 int main(void) {
     test_gestures();
+    test_enter_on_release();
     test_rollover();
     test_stacking_and_release();
     test_chotg_timeout_and_oneshot();

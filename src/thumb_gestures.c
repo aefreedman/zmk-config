@@ -121,8 +121,12 @@ void tg_release(struct tg_engine *e, enum tg_kind kind, int64_t now) {
         if (kind != TG_ENTER_CTRL) e->pending &= (uint8_t)~d->held;
         memset(d, 0, sizeof(*d));
         sync_outputs(e, now);
+    } else if (kind == TG_ENTER_CTRL) {
+        /* Enter has no multi-tap action. Emit it now instead of waiting and
+         * swallowing two quick taps as an unrecognized double tap. */
+        finish(e, kind, false, false, now);
     }
-    /* QMK's dance timeout runs from the last press, not release. */
+    /* The remaining multi-tap gestures time out from the last press. */
 }
 
 void tg_interrupt(struct tg_engine *e, int kind_at_position, bool modifier_or_layer, int64_t now) {
