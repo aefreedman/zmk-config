@@ -19,10 +19,11 @@
 include:
   - board: halcyon_dongle//zmk
     shield: halcyon_elora_dongle
+    cmake-args: -DCONFIG_ELORA_BATTERY_RELAY=y
     artifact-name: elora-dongle
   - board: halcyon_wireless//zmk
     shield: halcyon_elora_left mod_battery_lipo mod_display_epaper_forest
-    cmake-args: -DCONFIG_ZMK_SPLIT_ROLE_CENTRAL=n
+    cmake-args: -DCONFIG_ZMK_SPLIT_ROLE_CENTRAL=n -DCONFIG_HALCYON_EPAPER_WIDGET_STATUS=n -DCONFIG_ELORA_BATTERY_DISPLAY=y
     artifact-name: elora-left
   - board: halcyon_wireless//zmk
     shield: halcyon_elora_right mod_battery_lipo mod_encoder_right

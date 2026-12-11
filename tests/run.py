@@ -178,7 +178,8 @@ def main():
         raise SystemExit("Install Clang/GCC or set CC")
     with tempfile.TemporaryDirectory(prefix="elora-tests-", dir=ROOT) as directory:
         cases = {"test_thumb_gestures": ["src/thumb_gestures.c", "tests/test_thumb_gestures.c"],
-                 "test_mouse_speed": ["tests/test_mouse_speed.c"]}
+                 "test_mouse_speed": ["tests/test_mouse_speed.c"],
+                 "test_battery_display": ["tests/test_battery_display.c"]}
         for name, sources in cases.items():
             binary = Path(directory) / name
             subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",

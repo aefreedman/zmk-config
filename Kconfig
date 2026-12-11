@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+config ELORA_BATTERY_RELAY
+    bool "Relay peer battery to the Elora display"
+    depends on SHIELD_HALCYON_ELORA_DONGLE && ZMK_SPLIT_BLE && ZMK_SPLIT_ROLE_CENTRAL
+
+config ELORA_BATTERY_DISPLAY
+    bool "Elora shared battery gauge and rotating art"
+    depends on SHIELD_HALCYON_ELORA_LEFT && SHIELD_MOD_DISPLAY_EPAPER_FOREST
+    depends on ZMK_SPLIT_BLE && !ZMK_SPLIT_ROLE_CENTRAL
+    depends on ZMK_DISPLAY_STATUS_SCREEN_CUSTOM && !HALCYON_EPAPER_WIDGET_STATUS
+    select LV_FONT_MONTSERRAT_16
+    select LV_USE_IMAGE
+    select LV_USE_CANVAS
